@@ -1,10 +1,33 @@
 import streamlit as st
 import pandas as pd
-import joblib
+from sklearn.model_selection import train_test_split
+from sklearn.preprocessing import StandardScaler, OneHotEncoder
+from sklearn.compose import ColumnTransformer
+from sklearn.pipeline import Pipeline
+from sklearn.ensemble import RandomForestClassifier
 
 st.set_page_config(page_title="CardioGuard AI", page_icon="❤️", layout="wide")
 
-model = joblib.load("best_heart_model.pkl")
+@st.cache_resource
+def load_trained_model():
+    df = pd.read_csv("heart.csv")
+    X = df.drop("HeartDisease", axis=1)
+    y = df["HeartDisease"]
+    num_cols = ["Age", "RestingBP", "Cholesterol", "FastingBS", "MaxHR", "Oldpeak"]
+    cat_cols = ["Sex", "ChestPainType", "RestingECG", "ExerciseAngina", "ST_Slope"]
+    preprocessor = ColumnTransformer([
+        ("num", StandardScaler(), num_cols),
+        ("cat", OneHotEncoder(handle_unknown="ignore"), cat_cols),
+    ])
+    X_train, _, y_train, _ = train_test_split(X, y, test_size=0.2, random_state=42, stratify=y)
+    pipe = Pipeline([
+        ("preprocessor", preprocessor),
+        ("classifier", RandomForestClassifier(n_estimators=200, random_state=42))
+    ])
+    pipe.fit(X_train, y_train)
+    return pipe
+
+model = load_trained_model()
 metrics_df = pd.read_csv("model_comparison.csv")
 feat_df = pd.read_csv("feature_importance.csv")
 fairness_df = pd.read_csv("fairness_audit.csv")
